@@ -73,16 +73,9 @@ func runSource(sourceID string) {
 		return
 	}
 
-	newItems := dedup.FilterNew(sourceID, items)
-	if len(newItems) == 0 {
-		log.Printf("[%s] 无新内容", name)
-		return
-	}
-
-	content := formatter.FormatSource(sourceID, name, newItems)
+	content := formatter.FormatSource(sourceID, name, items)
 	if pusher.PushToTargets(content, cfg.Webhooks, cfg.Users) {
-		dedup.MarkSent(sourceID, newItems)
-		log.Printf("[%s] 推送 %d 条成功", name, len(newItems))
+		log.Printf("[%s] 推送 %d 条成功", name, len(items))
 	} else {
 		log.Printf("[%s] 推送失败", name)
 	}
