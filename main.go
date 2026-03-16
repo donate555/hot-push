@@ -321,5 +321,8 @@ func main() {
 	}
 	log.Println("定时任务已启动，等待触发...")
 	runAll(nil)
+	for _, u := range config.Cfg.FundUsers {
+		runFundUser(u)
+	}
 	select {}
 }
