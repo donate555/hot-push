@@ -1,0 +1,25 @@
+{
+  "sharexm_host": "https://api-im.sharexm.com.cn",
+  "sharexm_secret": "your_sharexm_secret_here",
+  "baidu_translate_appid": "your_baidu_appid_here",
+  "baidu_translate_secret": "your_baidu_secret_here",
+  "zhihu_cookie": "your_zhihu_cookie_here",
+  "weibo_cookie": "your_weibo_cookie_here",
+  "dedup_file": "sent_items.json",
+  "sources": {
+    "weibo":           {"webhooks":["your_webhook_id"],"users":["your_user_id"],"times":["08:00","12:00","18:00"],"max_items":30,"enabled":true},
+    "zhihu":           {"webhooks":["your_webhook_id"],"users":["your_user_id"],"times":["08:00","18:00"],"max_items":20,"enabled":true},
+    "bilibili":        {"webhooks":["your_webhook_id"],"users":["your_user_id"],"times":["08:00"],"max_items":10,"enabled":true},
+    "sina_finance":    {"webhooks":["your_webhook_id"],"users":["your_user_id"],"times":["09:30","15:00"],"max_items":0,"enabled":true},
+    "sina_news":       {"webhooks":["your_webhook_id"],"users":["your_user_id"],"times":["08:00","12:00","18:00"],"max_items":15,"enabled":true},
+    "github_trending": {"webhooks":["your_webhook_id"],"users":["your_user_id"],"times":["09:00"],"max_items":20,"enabled":true}
+  },
+  "fund_users": [
+    {
+      "user_id": "your_user_id",
+      "funds": ["000001", "110011", "012213"],
+      "times": ["09:30", "11:30", "15:00"],
+      "enabled": true
+    }
+  ]
+}
