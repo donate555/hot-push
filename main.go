@@ -82,6 +82,7 @@ func runSource(sourceID string) {
 
 // sourceOrder 定义榜单推送顺序，未在列表中的排在最后
 var sourceOrder = []string{
+	"intl_news",
 	"github_trending",
 	"zhihu",
 	"douyin_hot",
@@ -157,6 +158,11 @@ func runAll(sourceIDs []string) {
 
 		wKey := strings.Join(cfg.Webhooks, ",")
 		uKey := strings.Join(cfg.Users, ",")
+		// intl_news 单独分组，不与国内榜单合并
+		if id == "intl_news" {
+			uKey = "intl:" + uKey
+			wKey = "intl:" + wKey
+		}
 		key := targetKey{wKey, uKey}
 
 		if _, exists := groups[key]; !exists {
@@ -268,7 +274,15 @@ func reloadCron() {
 	activeCron.Start()
 }
 
-func startHTTPServer(port string) {
+func startHTTPServer(port string, cfgFile string) {
+	http.HandleFunc("/reload", func(w http.ResponseWriter, r *http.Request) {
+		log.Println("[http] 收到手动重载请求")
+		config.Load(cfgFile)
+		reloadCron()
+		log.Println("[http] 配置已手动重载")
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintln(w, `{"ok":true,"msg":"config reloaded"}`)
+	})
 	http.HandleFunc("/push", func(w http.ResponseWriter, r *http.Request) {
 		log.Println("[http] 收到手动触发请求，开始全量推送")
 		go func() {
@@ -350,6 +364,7 @@ func main() {
 	sourceFlag := flag.String("source", "", "指定平台，逗号分隔")
 	fundFlag := flag.Bool("fund", false, "立即推送所有用户基金")
 	portFlag := flag.String("port", "8080", "HTTP 监听端口（0 = 不启动）")
+	testFlag := flag.Bool("test", false, "测试模式：每个平台只取3条，快速验证所有平台")
 	flag.Parse()
 
 	config.Load(*cfgFile)
@@ -380,6 +395,18 @@ func main() {
 		return
 	}
 
+	// --test 测试模式：强制每个 source max_items=3，推所有启用平台
+	if *testFlag {
+		for id, cfg := range config.Cfg.Sources {
+			if cfg.Enabled {
+				cfg.MaxItems = 3
+				config.Cfg.Sources[id] = cfg
+			}
+		}
+		runAll(nil)
+		return
+	}
+
 	if *nowFlag || len(sourceIDs) > 0 {
 		runAll(sourceIDs)
 		if *nowFlag {
@@ -398,7 +425,7 @@ func main() {
 	watchConfig(*cfgFile)
 
 	if *portFlag != "0" {
-		startHTTPServer(*portFlag)
+		startHTTPServer(*portFlag, *cfgFile)
 	}
 	log.Println("定时任务已启动，等待触发...")
 	runAll(nil)

@@ -69,6 +69,19 @@ var SourceNames = map[string]string{
 	"it_news":          "IT之家",
 	"chongbluo":        "虫部落",
 	"woshipm":          "人人都是产品经理",
+	"tieba":            "百度贴吧热议",
+	"v2ex":             "V2EX",
+	"csdn":             "CSDN热榜",
+	"douban":           "豆瓣热搜",
+	"sougou":           "搜狗热搜",
+	"acfun":            "AcFun日榜",
+	"hupu":             "虎扑热帖",
+	"quark":            "夸克热搜",
+	"cctv":             "CCTV新闻",
+	"renmin":           "人民网要闻",
+	"souhu":            "搜狐新闻",
+	"dongqiudi":        "懂球帝热门",
+	"intl_news":        "国际新闻",
 }
 
 // Load 从指定路径加载配置文件
