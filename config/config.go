@@ -18,10 +18,11 @@ type SourceConfig struct {
 
 // FundUserConfig 单个用户的基金推送配置
 type FundUserConfig struct {
-	UserID string   `json:"user_id"` // 享脉用户 ID
-	Funds  []string `json:"funds"`   // 基金代码列表
-	Times  []string `json:"times"`   // 推送时间点
-	Enabled bool    `json:"enabled"`
+	UserID          string   `json:"user_id"`
+	Funds           []string `json:"funds"`
+	Times           []string `json:"times"`
+	IncludeFinance  bool     `json:"include_finance"` // 是否同时推送股票涨跌榜
+	Enabled         bool     `json:"enabled"`
 }
 
 // AppConfig 全局配置结构

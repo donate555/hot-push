@@ -110,7 +110,6 @@ var sourceOrder = []string{
 
 func runAll(sourceIDs []string) {
 	if len(sourceIDs) == 0 {
-		// 按 sourceOrder 排序，未在列表中的追加到末尾
 		ordered := make([]string, 0)
 		inOrder := make(map[string]bool)
 		for _, id := range sourceOrder {
@@ -128,15 +127,13 @@ func runAll(sourceIDs []string) {
 	}
 	log.Printf("开始推送: %v", sourceIDs)
 
-	// 按 (webhooks key + users key) 分组，相同目标的 source 合并推送
-	type targetKey struct{ webhooks, users string }
-	type group struct {
-		webhooks []string
-		users    []string
-		contents []string
+	// 并发抓取所有 source
+	type fetchResult struct {
+		id      string
+		name    string
+		items   []sources.Item
 	}
-	groups := make(map[targetKey]*group)
-	order := []targetKey{} // 保持顺序
+	resultCh := make(chan fetchResult, len(sourceIDs))
 
 	for _, id := range sourceIDs {
 		cfg, ok := config.Cfg.Sources[id]
@@ -146,19 +143,54 @@ func runAll(sourceIDs []string) {
 		if len(cfg.Webhooks) == 0 && len(cfg.Users) == 0 {
 			continue
 		}
+		id := id
+		go func() {
+			name, items := fetchSource(id)
+			resultCh <- fetchResult{id: id, name: name, items: items}
+		}()
+	}
 
-		name, items := fetchSource(id)
-		if len(items) == 0 {
+	// 等待所有并发抓取完成，按 sourceIDs 顺序收集结果
+	resultMap := make(map[string]fetchResult)
+	pending := 0
+	for _, id := range sourceIDs {
+		cfg, ok := config.Cfg.Sources[id]
+		if !ok || !cfg.Enabled {
 			continue
 		}
-		content := formatter.FormatSource(id, name, items)
+		if len(cfg.Webhooks) == 0 && len(cfg.Users) == 0 {
+			continue
+		}
+		pending++
+	}
+	for i := 0; i < pending; i++ {
+		r := <-resultCh
+		resultMap[r.id] = r
+	}
+
+	// 按顺序分组推送
+	type targetKey struct{ webhooks, users string }
+	type group struct {
+		webhooks []string
+		users    []string
+		contents []string
+	}
+	groups := make(map[targetKey]*group)
+	order := []targetKey{}
+
+	for _, id := range sourceIDs {
+		r, ok := resultMap[id]
+		if !ok || len(r.items) == 0 {
+			continue
+		}
+		cfg := config.Cfg.Sources[id]
+		content := formatter.FormatSource(id, r.name, r.items)
 		if content == "" {
 			continue
 		}
 
 		wKey := strings.Join(cfg.Webhooks, ",")
 		uKey := strings.Join(cfg.Users, ",")
-		// intl_news 单独分组，不与国内榜单合并
 		if id == "intl_news" {
 			uKey = "intl:" + uKey
 			wKey = "intl:" + wKey
@@ -184,31 +216,52 @@ func runAll(sourceIDs []string) {
 	}
 }
 
-// runFundUser 推送单个用户的基金涨跌
+// runFundUser 推送单个用户的基金涨跌（可选同时推送股票涨跌榜）
 func runFundUser(u config.FundUserConfig) {
-	if !u.Enabled || len(u.Funds) == 0 || u.UserID == "" {
+	if !u.Enabled || u.UserID == "" {
 		return
 	}
-	data := sources.FetchFund(u.Funds)
-	if len(data) == 0 {
-		log.Printf("[fund] 用户 %s 无基金数据", u.UserID)
+
+	var parts []string
+
+	// 股票涨跌榜
+	if u.IncludeFinance {
+		_, financeItems := fetchSource("sina_finance")
+		if len(financeItems) > 0 {
+			content := formatter.FormatSource("sina_finance", config.SourceNames["sina_finance"], financeItems)
+			if content != "" {
+				parts = append(parts, content)
+			}
+		}
+	}
+
+	// 基金
+	if len(u.Funds) > 0 {
+		data := sources.FetchFund(u.Funds)
+		if len(data) > 0 {
+			items := make([]formatter.FundItem, 0, len(data))
+			for _, d := range data {
+				items = append(items, formatter.FundItem{
+					Code:          d.Code,
+					Name:          d.Name,
+					NetValue:      d.NetValue,
+					ChangePercent: d.ChangePercent,
+					ChangeAmount:  d.ChangeAmount,
+					IsUp:          d.IsUp,
+				})
+			}
+			parts = append(parts, formatter.FormatFund(items))
+		}
+	}
+
+	if len(parts) == 0 {
+		log.Printf("[fund] 用户 %s 无数据", u.UserID)
 		return
 	}
-	// 转换为 formatter.FundItem
-	items := make([]formatter.FundItem, 0, len(data))
-	for _, d := range data {
-		items = append(items, formatter.FundItem{
-			Code:          d.Code,
-			Name:          d.Name,
-			NetValue:      d.NetValue,
-			ChangePercent: d.ChangePercent,
-			ChangeAmount:  d.ChangeAmount,
-			IsUp:          d.IsUp,
-		})
-	}
-	content := formatter.FormatFund(items)
+
+	content := strings.Join(parts, "\n---\n\n")
 	if pusher.SendToUsers([]string{u.UserID}, content) {
-		log.Printf("[fund] 用户 %s 推送 %d 只基金成功", u.UserID, len(items))
+		log.Printf("[fund] 用户 %s 推送成功（%d 个模块）", u.UserID, len(parts))
 	} else {
 		log.Printf("[fund] 用户 %s 推送失败", u.UserID)
 	}
