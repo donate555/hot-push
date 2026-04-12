@@ -1,0 +1,19 @@
+# 编译产物
+hotpush-go
+hotpush-go.exe
+*.exe
+
+# 运行时文件
+hotpush.log
+sent_items.json
+
+# 敏感配置（用 config.example.json 代替）
+config.json
+
+# Go 工具链
+vendor/
+
+# IDE
+.vscode/
+.idea/
+*.swp

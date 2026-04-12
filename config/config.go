@@ -32,9 +32,11 @@ type AppConfig struct {
 	BaiduTranslateSecret    string                  `json:"baidu_translate_secret"`
 	ZhihuCookie             string                  `json:"zhihu_cookie"`
 	WeiboCookie             string                  `json:"weibo_cookie"`
+	TwitterAPIIOKey         string                  `json:"twitterapi_io_key"`
 	DedupFile               string                  `json:"dedup_file"`
 	RsshubHosts             []string                `json:"rsshub_hosts"`
 	GithubTrendingRSSURLs   []string                `json:"github_trending_rss_urls"`
+	Proxy                   string                  `json:"proxy"` // 代理地址，如 http://127.0.0.1:10090
 	Sources                 map[string]SourceConfig `json:"sources"`
 	FundUsers               []FundUserConfig        `json:"fund_users"` // 基金个人推送
 }
@@ -50,6 +52,23 @@ var SourceNames = map[string]string{
 	"sina_finance":    "股票·板块涨跌榜",
 	"sina_news":       "新浪财经·财经头条",
 	"github_trending": "GitHub Trending",
+	"baidu_hot":       "百度热搜",
+	"twitter_trending": "Twitter 热搜（美国）",
+	"google_trending":  "谷歌热搜",
+	"toutiao_hot":      "今日头条热榜",
+	"douyin_hot":       "抖音热榜",
+	"pengpai":          "澎湃新闻",
+	"qq_news":          "腾讯新闻热点",
+	"wy_news":          "网易新闻热点",
+	"baidu_rd":         "百度热点",
+	"wb_news":          "微博要闻",
+	"huxiu":            "虎嗅",
+	"gcores":           "机核",
+	"zhihu_day":        "知乎日报",
+	"36ke":             "36氪",
+	"it_news":          "IT之家",
+	"chongbluo":        "虫部落",
+	"woshipm":          "人人都是产品经理",
 }
 
 // Load 从指定路径加载配置文件
@@ -77,6 +96,8 @@ func BaiduTranslateAppID() string  { return Cfg.BaiduTranslateAppID }
 func BaiduTranslateSecret() string { return Cfg.BaiduTranslateSecret }
 func ZhihuCookie() string          { return Cfg.ZhihuCookie }
 func WeiboCookie() string          { return Cfg.WeiboCookie }
+func TwitterAPIIOKey() string      { return Cfg.TwitterAPIIOKey }
 func RsshubHosts() []string        { return Cfg.RsshubHosts }
 func DedupFile() string               { return Cfg.DedupFile }
 func GithubTrendingRSSURLs() []string { return Cfg.GithubTrendingRSSURLs }
+func Proxy() string                   { return Cfg.Proxy }

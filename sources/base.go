@@ -22,7 +22,13 @@ var defaultHeaders = map[string]string{
 	"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36",
 }
 
-var httpClient = &http.Client{Timeout: 10 * time.Second}
+// httpClient 默认客户端，自动读取系统代理（HTTP_PROXY / HTTPS_PROXY）
+var httpClient = &http.Client{
+	Timeout: 10 * time.Second,
+	Transport: &http.Transport{
+		Proxy: http.ProxyFromEnvironment,
+	},
+}
 
 // HTTPGet 发起 GET 请求，返回响应体字节
 func HTTPGet(url string, headers map[string]string) ([]byte, error) {
@@ -122,4 +128,33 @@ func ParseRSSWithFallback(path string) []Item {
 		}
 	}
 	return nil
+}
+
+// HTTPGetWithTimeout 发起 GET 请求，支持自定义超时（秒），自动读取系统代理
+func HTTPGetWithTimeout(url string, headers map[string]string, timeoutSec int) ([]byte, error) {
+	client := &http.Client{
+		Timeout: time.Duration(timeoutSec) * time.Second,
+		Transport: &http.Transport{
+			Proxy: http.ProxyFromEnvironment,
+		},
+	}
+	req, err := http.NewRequest("GET", url, nil)
+	if err != nil {
+		return nil, err
+	}
+	for k, v := range defaultHeaders {
+		req.Header.Set(k, v)
+	}
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 400 {
+		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	return io.ReadAll(resp.Body)
 }

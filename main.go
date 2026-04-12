@@ -15,7 +15,6 @@ import (
 	"github.com/robfig/cron/v3"
 
 	"hotpush-go/config"
-	"hotpush-go/dedup"
 	"hotpush-go/formatter"
 	"hotpush-go/pusher"
 	"hotpush-go/sources"
@@ -81,17 +80,101 @@ func runSource(sourceID string) {
 	}
 }
 
+// sourceOrder 定义榜单推送顺序，未在列表中的排在最后
+var sourceOrder = []string{
+	"github_trending",
+	"zhihu",
+	"douyin_hot",
+	"bilibili",
+	"weibo",
+	"baidu_hot",
+	"qq_news",
+	"sina_news",
+	"sina_finance",
+	"toutiao_hot",
+	"zhihu_day",
+	"pengpai",
+	"wy_news",
+	"baidu_rd",
+	"wb_news",
+	"huxiu",
+	"gcores",
+	"36ke",
+	"it_news",
+	"chongbluo",
+	"woshipm",
+	"twitter_trending",
+	"google_trending",
+}
+
 func runAll(sourceIDs []string) {
 	if len(sourceIDs) == 0 {
-		for id, cfg := range config.Cfg.Sources {
-			if cfg.Enabled {
-				sourceIDs = append(sourceIDs, id)
+		// 按 sourceOrder 排序，未在列表中的追加到末尾
+		ordered := make([]string, 0)
+		inOrder := make(map[string]bool)
+		for _, id := range sourceOrder {
+			if cfg, ok := config.Cfg.Sources[id]; ok && cfg.Enabled {
+				ordered = append(ordered, id)
+				inOrder[id] = true
 			}
 		}
+		for id, cfg := range config.Cfg.Sources {
+			if cfg.Enabled && !inOrder[id] {
+				ordered = append(ordered, id)
+			}
+		}
+		sourceIDs = ordered
 	}
 	log.Printf("开始推送: %v", sourceIDs)
+
+	// 按 (webhooks key + users key) 分组，相同目标的 source 合并推送
+	type targetKey struct{ webhooks, users string }
+	type group struct {
+		webhooks []string
+		users    []string
+		contents []string
+	}
+	groups := make(map[targetKey]*group)
+	order := []targetKey{} // 保持顺序
+
 	for _, id := range sourceIDs {
-		runSource(id)
+		cfg, ok := config.Cfg.Sources[id]
+		if !ok || !cfg.Enabled {
+			continue
+		}
+		if len(cfg.Webhooks) == 0 && len(cfg.Users) == 0 {
+			continue
+		}
+
+		name, items := fetchSource(id)
+		if len(items) == 0 {
+			continue
+		}
+		content := formatter.FormatSource(id, name, items)
+		if content == "" {
+			continue
+		}
+
+		wKey := strings.Join(cfg.Webhooks, ",")
+		uKey := strings.Join(cfg.Users, ",")
+		key := targetKey{wKey, uKey}
+
+		if _, exists := groups[key]; !exists {
+			groups[key] = &group{webhooks: cfg.Webhooks, users: cfg.Users}
+			order = append(order, key)
+		}
+		groups[key].contents = append(groups[key].contents, content)
+	}
+
+	// 按分组推送
+	for _, key := range order {
+		g := groups[key]
+		merged := strings.Join(g.contents, "\n---\n\n")
+		if pusher.PushToTargets(merged, g.webhooks, g.users) {
+			log.Printf("[merged] 推送 %d 个榜单成功 -> webhooks:%v users:%v", len(g.contents), g.webhooks, g.users)
+		} else {
+			log.Printf("[merged] 推送失败 -> webhooks:%v users:%v", g.webhooks, g.users)
+		}
 	}
 }
 
@@ -232,9 +315,7 @@ func setupCron() *cron.Cron {
 		tCopy := t
 		c.AddFunc(expr, func() {
 			log.Printf("定时触发 %s: %v", tCopy, snapshot)
-			for _, id := range snapshot {
-				runSource(id)
-			}
+			runAll(snapshot)
 		})
 		log.Printf("已注册定时任务 %s -> %v", t, ids)
 	}
@@ -273,6 +354,13 @@ func main() {
 
 	config.Load(*cfgFile)
 	setupLogger()
+
+	// 如果配置了代理，设置环境变量供 http.ProxyFromEnvironment 使用
+	if p := config.Proxy(); p != "" {
+		os.Setenv("HTTP_PROXY", p)
+		os.Setenv("HTTPS_PROXY", p)
+		log.Printf("[proxy] 已设置代理: %s", p)
+	}
 
 	var sourceIDs []string
 	if *sourceFlag != "" {
